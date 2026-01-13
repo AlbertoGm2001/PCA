@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 from typing import List, Optional
+from datetime import datetime
 from db.session import get_session
 from models.models import User, Class
 from loguru import logger
@@ -22,7 +23,7 @@ def list_classes(
         logger.info(f"User {current_user.id} has no recovery classes available")
         return []
 
-    query = select(Class)
+    query = select(Class).where(Class.schedule >= datetime.now())
     level = current_user.level
     if level is not None: 
         query = query.where(Class.level_required <= level)
@@ -30,6 +31,15 @@ def list_classes(
     classes = session.exec(query.limit(limit)).all()
     logger.success(f"Retrieved {len(classes)} classes")
     return classes
+
+@router.get("/mine", response_model=List[Class])
+def list_my_classes(
+    session: Session = Depends(get_session), 
+    current_user: User = Depends(get_current_user)
+):
+    logger.info(f"Listing registered classes for user: {current_user.email}")
+    # Filter for future classes only
+    return [c for c in current_user.classes if c.schedule >= datetime.now()]
 
 @router.post("/{class_id}/register")
 def register_for_class(class_id: int, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 from typing import List, Optional
+from datetime import datetime
 from db.session import get_session
 from models.models import User, Event
 from loguru import logger
@@ -18,13 +19,22 @@ def list_events(
 ):
     logger.info(f"Listing events for user: {current_user.email}")
     level = current_user.level
-    query = select(Event)
+    query = select(Event).where(Event.date >= datetime.now())
     if level is not None:
         query = query.where(Event.min_level <= level)
     
     events = session.exec(query.limit(limit)).all()
     logger.success(f"Retrieved {len(events)} events")
     return events
+
+@router.get("/mine", response_model=List[Event])
+def list_my_events(
+    session: Session = Depends(get_session), 
+    current_user: User = Depends(get_current_user)
+):
+    logger.info(f"Listing registered events for user: {current_user.email}")
+    # Filter for future events only
+    return [e for e in current_user.events if e.date >= datetime.now()]
 
 @router.post("/{event_id}/register")
 def register_for_event(event_id: int, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
